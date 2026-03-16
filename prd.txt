@@ -1,0 +1,673 @@
+================================================================================
+PRD :: LOSSSCAPE — INTERACTIVE LOSS SURFACE EXPLORER
+VERSION 0.1.0 | STATUS: DRAFT | AUDIENCE: AGENT/LLM WORKFLOW
+================================================================================
+
+DOCUMENT CONTRACT
+-----------------
+- Format: plain text, UTF-8, no markdown, no prose padding
+- Sections are ALLCAPS headers followed by colon-indented key-value or structured blocks
+- Every field is either a scalar, a list (one item per line, prefixed --), or a typed sub-block
+- Ambiguity is resolved by the DECISIONS section; unresolved ambiguities are flagged OPEN
+- Consuming agent must treat lines beginning with [OPEN] as tasks requiring human input before code generation
+
+================================================================================
+SECTION 1: IDENTITY
+================================================================================
+
+PROJECT_NAME: LOSSSCAPE
+TYPE: single-page interactive web application
+DOMAIN: ML education / optimization theory visualization
+PRIMARY_USERS: ML practitioners, students, researchers
+RENDERING_TARGET: browser, desktop-first, min-width 1024px
+OUTPUT_ARTIFACT: self-contained HTML+JS bundle (no server required)
+
+================================================================================
+SECTION 2: PROBLEM STATEMENT
+================================================================================
+
+PROBLEM:
+  Loss surfaces in deep learning are understood abstractly but rarely experienced
+  directly. Practitioners choose optimizers, learning rates, and initializations
+  largely by heuristic. Existing tools (TensorBoard loss curves, static textbook
+  figures) are 1D or non-interactive and do not expose gradient geometry, Hessian
+  curvature, or optimizer dynamics simultaneously.
+
+GAP:
+  No open, browser-native tool lets a user:
+  -- place an initialization point
+  -- watch multiple optimizers race in real time
+  -- inspect Hessian eigenvalue classification at any point
+  -- switch between analytical and finite-difference gradients
+  -- slice the surface along arbitrary 1D paths
+  -- all on canonical research-grade benchmark functions
+
+VALUE_PROPOSITION:
+  First principles intuition for optimization pathologies:
+  saddle-point trapping, ravine oscillation, plateau vanishing gradients,
+  sharp vs flat minima, and optimizer-specific momentum behavior.
+  Delivered in <30s from page load, zero install.
+
+================================================================================
+SECTION 3: SCOPE
+================================================================================
+
+IN_SCOPE:
+  -- 3D surface rendering (WebGL via Three.js)
+  -- 2D contour map with gradient vector field
+  -- 7 canonical benchmark surfaces
+  -- 4 optimizer simulations (SGD, Adam, RMSprop, Adagrad)
+  -- Hessian curvature X-ray overlay
+  -- Optimizer race mode (concurrent animated paths)
+  -- Gradient mode toggle: analytical vs finite-difference
+  -- 1D loss slice between two user-selected points
+  -- Numerical readout panel: f(x,y), grad magnitude, Hessian type
+  -- Perturbation probe: noise injection at a point, fan of diverging paths
+  -- Export: path data as JSON, screenshot as PNG
+
+OUT_OF_SCOPE_V1:
+  -- 3D+ parameter spaces (only 2D parameter plane, loss = R^2 -> R)
+  -- Real neural network weight spaces
+  -- GPU-accelerated autodiff (all math is JS CPU)
+  -- Mobile layout
+  -- User-defined function input (OPEN: evaluate for V2)
+  -- Collaborative / shared sessions
+
+================================================================================
+SECTION 4: SURFACE CATALOG
+================================================================================
+
+SURFACE_SPEC:
+  Each surface entry: ID, formula, domain range, known critical points, pathology tag
+
+  ID: bowl
+    formula: f(x,y) = 0.3*(x^2 + y^2)
+    range: [-3, 3] x [-3, 3]
+    minima: (0,0)
+    pathology: convex_ideal
+    notes: baseline reference; all optimizers converge cleanly
+
+  ID: saddle
+    formula: f(x,y) = x^2 - y^2
+    range: [-2.5, 2.5] x [-2.5, 2.5]
+    saddle_points: (0,0)
+    pathology: saddle_trapping
+    notes: SGD with small lr stalls; demonstrates second-order methods advantage
+
+  ID: rosenbrock
+    formula: f(x,y) = (1-x)^2 + 100*(y - x^2)^2
+    range: [-2, 2] x [-1, 3]
+    minima: (1,1) = 0
+    pathology: ravine_oscillation, ill_conditioning
+    notes: condition number ~10^4; Adam navigates banana; SGD oscillates
+
+  ID: ackley
+    formula: f(x,y) = -20*exp(-0.2*sqrt(0.5*(x^2+y^2))) - exp(0.5*(cos(2pi*x)+cos(2pi*y))) + e + 20
+    range: [-3, 3] x [-3, 3]
+    minima: (0,0) = 0; multiple local minima
+    pathology: multimodal_nonconvex, flat_outer_basin
+    notes: gradient nearly zero far from origin; demonstrates exploration vs exploitation
+
+  ID: himmelblau
+    formula: f(x,y) = (x^2+y-11)^2 + (x+y^2-7)^2
+    range: [-5, 5] x [-5, 5]
+    minima: (3,2), (-2.805,3.131), (-3.779,-3.283), (3.584,-1.848)
+    pathology: multiple_global_minima
+    notes: optimizer choice determines which minimum is reached; init sensitivity demo
+
+  ID: beale
+    formula: f(x,y) = (1.5-x+xy)^2 + (2.25-x+xy^2)^2 + (2.625-x+xy^3)^2
+    range: [-4.5, 4.5] x [-4.5, 4.5]
+    minima: (3, 0.5) = 0
+    pathology: flat_region, sharp_valley
+    notes: large flat region misleads gradient descent; good plateau demo
+
+  ID: plateau_cliff
+    formula: f(x,y) = 3*tanh(2*(x+y)) + 0.5*sin(4x)*cos(3y)
+    range: [-2.5, 2.5] x [-2.5, 2.5]
+    minima: approx (-1.8,-1.8)
+    pathology: vanishing_gradient_plateau, exploding_gradient_cliff
+    notes: custom surface; demonstrates gradient clipping necessity
+
+================================================================================
+SECTION 5: OPTIMIZER SPECIFICATIONS
+================================================================================
+
+OPTIMIZER_SPEC:
+  All optimizers operate on the selected 2D surface.
+  State is maintained per-optimizer per-run.
+  Hyperparameters are user-tunable via UI sliders.
+
+  ID: sgd
+    update_rule: theta_{t+1} = theta_t - lr * grad(f, theta_t)
+    hyperparams:
+      lr: default=0.01, range=[0.0001, 0.5], scale=log
+      momentum: default=0.0, range=[0.0, 0.99], scale=linear
+    state: v (velocity vector, zero-initialized)
+    color: #E85D24
+
+  ID: adam
+    update_rule:
+      m_t = beta1*m_{t-1} + (1-beta1)*g_t
+      v_t = beta2*v_{t-1} + (1-beta2)*g_t^2
+      m_hat = m_t / (1 - beta1^t)
+      v_hat = v_t / (1 - beta2^t)
+      theta_{t+1} = theta_t - lr * m_hat / (sqrt(v_hat) + eps)
+    hyperparams:
+      lr: default=0.01, range=[0.0001, 0.5], scale=log
+      beta1: default=0.9, fixed_for_v1
+      beta2: default=0.999, fixed_for_v1
+      eps: default=1e-8, fixed_for_v1
+    state: m (1st moment), v (2nd moment), t (step counter)
+    color: #1D9E75
+
+  ID: rmsprop
+    update_rule:
+      v_t = rho*v_{t-1} + (1-rho)*g_t^2
+      theta_{t+1} = theta_t - lr * g_t / (sqrt(v_t) + eps)
+    hyperparams:
+      lr: default=0.01, range=[0.0001, 0.5], scale=log
+      rho: default=0.9, fixed_for_v1
+      eps: default=1e-8, fixed_for_v1
+    state: v (running square gradient)
+    color: #378ADD
+
+  ID: adagrad
+    update_rule:
+      G_t = G_{t-1} + g_t^2
+      theta_{t+1} = theta_t - lr * g_t / (sqrt(G_t) + eps)
+    hyperparams:
+      lr: default=0.01, range=[0.0001, 0.5], scale=log
+      eps: default=1e-8, fixed_for_v1
+    state: G (accumulated squared gradient sum)
+    notes: lr decays to zero over time; demonstrates Adagrad's pathology on long runs
+    color: #D4537E
+
+GRADIENT_COMPUTATION:
+  mode_analytical:
+    description: closed-form partial derivatives per surface
+    each surface ships with hand-derived grad_x, grad_y functions
+    accuracy: exact to float64
+
+  mode_finite_diff:
+    description: central difference approximation
+    formula: grad_x = (f(x+h, y) - f(x-h, y)) / (2h)
+    h: default=1e-4
+    error_overlay: display |grad_analytical - grad_fd| as heatmap when both active
+    purpose: teach why gradient checking matters; shows FD error near discontinuities
+
+GRADIENT_MODE_TOGGLE:
+  UI control: radio button pair [Analytical | Finite Diff]
+  when finite_diff selected: path computation uses FD gradients
+  error_heatmap: optional third toggle [Show FD Error]
+  error_metric: L2 norm of difference vector at each grid point
+
+================================================================================
+SECTION 6: VISUALIZATION MODES
+================================================================================
+
+VIEW_MODES:
+  Three mutually exclusive primary views, toggled via toolbar.
+
+  VIEW_3D:
+    renderer: Three.js WebGL
+    geometry: parametric surface mesh, 80x80 grid default (configurable 40-200)
+    projection: perspective camera, user-rotatable via mouse drag
+    color_mapping: viridis-like ramp, vmin/vmax auto-scaled per surface
+    lighting: single directional light + ambient; position fixed to camera
+    wireframe_toggle: overlay 0.3 opacity wireframe (shows mesh density)
+    z_scale_slider: range [0.5, 5.0], scales z-axis exaggeration
+    optimizer_paths: rendered as 3D tubes (TubeGeometry), radius=0.015
+    start_marker: yellow sphere, radius=0.05
+
+  VIEW_CONTOUR:
+    renderer: Canvas 2D API
+    resolution: 300x300 pixel evaluation grid
+    contour_levels: 15 iso-lines, evenly spaced between vmin and vmax
+    contour_color: white at 35% opacity over heatmap base
+    heatmap_base: same viridis ramp as 3D
+    optimizer_paths: 2D polylines with optimizer colors
+    interaction: click to set start point; hover shows readout panel
+
+  VIEW_GRADIENT_FIELD:
+    renderer: Canvas 2D API
+    grid: 22x14 evaluation points across domain
+    arrow_style: centered arrow at each grid point
+    arrow_length: proportional to ||grad||, capped at max_display_length=20px
+    arrow_direction: negative gradient (descent direction)
+    arrow_color: magnitude-mapped, same ramp as heatmap
+    zero_grad_marker: small circle at points where ||grad|| < threshold=0.01
+
+OVERLAYS:
+  Independent toggles, composited on top of active view.
+
+  OVERLAY_HESSIAN_XRAY:
+    description: per-pixel classification of Hessian at each surface point
+    computation: numerical Hessian via 2nd-order FD, h=1e-3
+    H = [[f_xx, f_xy], [f_xy, f_yy]]
+    eigenvalues: lambda_1, lambda_2 via characteristic polynomial
+    classification:
+      local_min: lambda_1 > 0 AND lambda_2 > 0 -> color #1D9E75 (green)
+      local_max: lambda_1 < 0 AND lambda_2 < 0 -> color #E85D24 (red)
+      saddle: lambda_1 * lambda_2 < 0           -> color #D4537E (pink)
+      flat:   |det(H)| < epsilon=0.005           -> color #888780 (gray)
+    opacity: 0.45 over base view
+    legend: persistent in UI corner when overlay active
+
+  OVERLAY_OPTIMIZER_PATHS:
+    default: on
+    toggle: hide/show all path traces
+    individual_toggle: per-optimizer show/hide checkboxes in legend
+
+================================================================================
+SECTION 7: FEATURE SPECIFICATIONS
+================================================================================
+
+FEATURE: OPTIMIZER_RACE
+
+  trigger: button "Race optimizers"
+  precondition: start_point must be set (click on surface)
+  behavior:
+    1. compute full path for each active optimizer up to max_steps
+    2. replay all paths simultaneously via animation loop
+    3. animation speed: controlled by speed slider (1-10, maps to ms_per_step 100-10)
+    4. paths draw incrementally, one step per animation tick
+    5. when all paths terminate (convergence or max_steps), animation stops
+    6. convergence criterion: ||grad|| < 1e-5 OR step > max_steps
+    7. post-race summary panel shows: steps_to_converge, final_loss, final_position per optimizer
+  race_summary_schema:
+    {
+      optimizer: string,
+      converged: boolean,
+      steps: int,
+      final_x: float,
+      final_y: float,
+      final_f: float,
+      final_grad_norm: float
+    }
+
+FEATURE: CURVATURE_XRAY
+  (see OVERLAY_HESSIAN_XRAY above)
+  additional: click any point in contour view -> show 2x2 Hessian matrix numerically
+  hessian_popup_schema:
+    {
+      x: float, y: float,
+      H: [[fxx, fxy],[fxy, fyy]],
+      eigenvalues: [lambda1, lambda2],
+      det: float,
+      trace: float,
+      classification: string
+    }
+
+FEATURE: PERTURBATION_PROBE
+  trigger: button "Perturb" after start point is set
+  behavior:
+    1. generate N=8 perturbed starts: start_point + eps * unit_vector_i
+       where unit_vector_i = [cos(2pi*i/N), sin(2pi*i/N)]
+       eps: slider range [0.01, 0.5], default=0.1
+    2. run SGD from each perturbed start
+    3. render N thin path traces from perturbed starts (gray, opacity 0.4)
+    4. render 1 bold path from original start (full SGD color)
+    5. at termination: show convergence basin diagram (color each end marker by which minimum it reached)
+  purpose: visualize sensitivity to initialization; demonstrates chaos in non-convex landscapes
+
+FEATURE: LOSS_SLICE
+  trigger: user selects two points (shift-click second point in contour view)
+  behavior:
+    1. parameterize line: p(t) = (1-t)*p0 + t*p1, t in [0,1], 200 samples
+    2. evaluate f along line
+    3. render 1D plot in side panel: x-axis=t, y-axis=f(p(t))
+    4. mark gradient zeros (local minima/maxima along slice)
+    5. mark curvature sign changes
+  purpose: mode connectivity inspection; linear interpolation between minima
+
+FEATURE: GRADIENT_NUMERICAL_VERIFICATION
+  (see GRADIENT_COMPUTATION above)
+  error_display:
+    mode: when both analytical and FD active
+    heatmap: |grad_analytical - grad_fd| / (|grad_analytical| + 1e-8)
+    colormap: gray (low error) -> red (high error)
+    threshold_line: draw contour at relative_error = 0.01
+  readout_panel: show per-hover point:
+    grad_analytical: [gx, gy]
+    grad_fd: [gx_fd, gy_fd]
+    abs_error: float
+    rel_error: float
+
+FEATURE: EXPORT
+  export_path_json:
+    schema:
+      {
+        surface: string,
+        optimizers: [
+          {
+            id: string,
+            hyperparams: object,
+            path: [[x, y, f, grad_norm], ...],
+            steps: int,
+            converged: boolean
+          }
+        ],
+        start_point: [x, y],
+        timestamp: ISO8601
+      }
+    trigger: button "Export paths (JSON)"
+    delivery: browser download, filename = lossscape_{surface}_{timestamp}.json
+
+  export_screenshot_png:
+    trigger: button "Screenshot"
+    method: canvas.toDataURL() or Three.js renderer.domElement.toDataURL()
+    filename: lossscape_{surface}_{view}_{timestamp}.png
+
+================================================================================
+SECTION 8: UI LAYOUT SPECIFICATION
+================================================================================
+
+LAYOUT_STRUCTURE:
+  root: flex column, full viewport height
+  children:
+    1. TOOLBAR (height: 44px, flex-shrink: 0)
+    2. MAIN_AREA (flex: 1, flex-row)
+       2a. CANVAS_PANEL (flex: 1)
+       2b. SIDE_PANEL (width: 260px, flex-shrink: 0)
+    3. BOTTOM_BAR (height: 48px, flex-shrink: 0)
+
+TOOLBAR_CONTENTS (left to right):
+  group_surface: label + <select> (7 options)
+  sep
+  group_view: label + 3 buttons [3D | Contour | Grad Field]
+  sep
+  group_overlay: label + 2 toggle buttons [Curvature X-ray | Optimizer Paths]
+  sep
+  group_actions: [Race ▶] [Perturb] [Loss Slice] [Reset]
+  sep
+  group_export: [Export JSON] [Screenshot]
+
+SIDE_PANEL_SECTIONS:
+  section_readout:
+    label: "Point inspector"
+    fields: cursor_x, cursor_y, f_value, grad_magnitude, hessian_type
+    update: on mousemove over canvas
+
+  section_hessian_detail:
+    visible: when hessian overlay active AND point clicked
+    displays: 2x2 matrix, eigenvalues, classification
+
+  section_race_summary:
+    visible: after race completes
+    displays: table (optimizer | steps | final_f | converged)
+
+  section_slice_plot:
+    visible: when two points selected for loss slice
+    displays: canvas 240x140, 1D f(t) plot
+
+BOTTOM_BAR_CONTENTS:
+  slider_lr_sgd: label + range input + value display
+  slider_steps: label "Max steps" + range [20, 500] default 100 + value display
+  slider_speed: label "Anim speed" + range [1, 10] default 5 + value display
+  slider_mesh_density: label "Mesh N" + range [40, 200] default 80 + value display (3D view only, hide otherwise)
+  status_text: right-aligned, shows current state (Ready / Racing / Converged / etc.)
+
+INTERACTION_MAP:
+  canvas_left_click: set start point (all views)
+  canvas_shift_left_click: set slice end point (contour view only)
+  canvas_mousemove: update readout panel
+  canvas_right_drag (3D): rotate camera
+  canvas_scroll (3D): zoom
+  canvas_middle_drag (3D): pan
+  hessian_overlay + left_click (contour): open hessian popup for clicked point
+
+================================================================================
+SECTION 9: TECHNICAL ARCHITECTURE
+================================================================================
+
+TECH_STACK:
+  runtime: browser, no server
+  bundler: Vite 5+
+  language: TypeScript 5+
+  3d_renderer: Three.js r160+
+  2d_renderer: native Canvas 2D API
+  math: custom JS (no external math lib required)
+  charting_slice_plot: custom Canvas 2D (no chart lib)
+  styling: CSS custom properties, no framework
+  state_management: plain reactive store (no Redux/Zustand; vanilla TS class)
+
+MODULE_STRUCTURE:
+  src/
+    surfaces/
+      index.ts          -- SurfaceRegistry: Map<string, SurfaceDef>
+      types.ts          -- SurfaceDef interface
+      bowl.ts           -- fn + analytical grad + name + range
+      saddle.ts
+      rosenbrock.ts
+      ackley.ts
+      himmelblau.ts
+      beale.ts
+      plateau_cliff.ts
+    optimizers/
+      index.ts          -- OptimizerRegistry
+      types.ts          -- OptimizerDef, OptimizerState
+      sgd.ts
+      adam.ts
+      rmsprop.ts
+      adagrad.ts
+    math/
+      gradient.ts       -- numericalGrad, analyticalGrad dispatcher
+      hessian.ts        -- numericalHessian, classifyHessian
+      linalg.ts         -- eigenvalues2x2, det2x2
+    renderers/
+      surface3d.ts      -- Three.js surface mesh builder
+      contour2d.ts      -- Canvas 2D contour + heatmap
+      gradientField.ts  -- Canvas 2D vector field
+      pathRenderer.ts   -- shared path drawing for 2D and 3D
+      slicePlot.ts      -- 1D loss slice canvas
+    simulation/
+      race.ts           -- OptimizerRace: runs all optimizers, emits step events
+      perturbation.ts   -- PerturbationProbe: fan of starts
+      slice.ts          -- LossSlice: parameterized 1D path
+    ui/
+      toolbar.ts
+      sidePanel.ts
+      bottomBar.ts
+      readoutPanel.ts
+      hessianPopup.ts
+      raceSummary.ts
+    store/
+      appState.ts       -- AppState class: surface, view, overlays, paths, points
+      events.ts         -- typed event bus
+    export/
+      json.ts
+      screenshot.ts
+    main.ts             -- entry point, mounts all modules
+
+INTERFACES:
+
+  SurfaceDef:
+    id: string
+    name: string
+    range: [number, number]
+    fn: (x: number, y: number) => number
+    grad?: (x: number, y: number) => [number, number]  // optional; FD used if absent
+
+  OptimizerState:
+    id: string
+    x: number
+    y: number
+    step: number
+    converged: boolean
+    path: Array<[number, number]>
+    internalState: Record<string, number[]>  // m, v, G etc
+
+  HessianResult:
+    fxx: number
+    fyy: number
+    fxy: number
+    eigenvalues: [number, number]
+    det: number
+    trace: number
+    classification: 'local_min' | 'local_max' | 'saddle' | 'flat'
+
+  AppState:
+    surface: string
+    viewMode: '3d' | 'contour' | 'gradient'
+    overlays: { hessian: boolean, paths: boolean }
+    gradientMode: 'analytical' | 'finite_diff'
+    startPoint: [number, number] | null
+    slicePoints: [[number, number], [number, number]] | null
+    paths: Map<string, OptimizerState>
+    isRacing: boolean
+    animStep: number
+    hyperparams: Record<string, Record<string, number>>
+
+MATH_PRECISION:
+  all surface evaluations: float64 (JS default)
+  FD step h: 1e-4 (gradient), 1e-3 (Hessian)
+  convergence_threshold: ||grad|| < 1e-5
+  max_steps_hard_limit: 2000 (prevents infinite loop)
+  domain_clamp: all optimizer steps clamped to 1.5 * range to prevent NaN/Inf
+
+PERFORMANCE_TARGETS:
+  surface_render_3d: < 16ms per frame at mesh N=80 (60fps capable)
+  surface_render_2d: < 33ms full redraw at 300x300 resolution
+  optimizer_step_batch: < 1ms for 4 optimizers x 1 step
+  hessian_grid_compute: < 200ms for 100x100 grid (done once on overlay toggle, cached)
+  export_json: < 50ms for 4 optimizers x 500 steps
+
+CACHING_STRATEGY:
+  hessian_grid: computed once per (surface, view_resolution), invalidated on surface change
+  contour_imagedata: computed once per (surface, overlay_config), invalidated on change
+  gradient_field_vectors: computed once per (surface, grid_size), cached
+
+================================================================================
+SECTION 10: NOVELTY FEATURES (DIFFERENTIATION)
+================================================================================
+
+NOVELTY_1: OPTIMIZER_RACE_MODE
+  description: concurrent animated visualization of SGD/Adam/RMSprop/Adagrad on same surface
+  novelty: no existing browser tool renders all four simultaneously with per-step animation
+  implementation: see FEATURE:OPTIMIZER_RACE
+
+NOVELTY_2: CURVATURE_XRAY
+  description: per-pixel Hessian eigenvalue classification overlay
+  novelty: real-time saddle/min/max/flat classification rendered as spatial heatmap
+  implementation: see OVERLAY_HESSIAN_XRAY
+  extension: click-to-inspect shows full 2x2 numerical matrix in side panel
+
+NOVELTY_3: FD_ERROR_HEATMAP
+  description: spatial map of gradient approximation error (analytical vs FD)
+  novelty: teaches where and why numerical gradient checking fails
+  implementation: see GRADIENT_NUMERICAL_VERIFICATION
+
+NOVELTY_4: PERTURBATION_PROBE
+  description: N=8 radial perturbations from start point, fan of SGD paths
+  novelty: visualizes basin of attraction and initialization sensitivity in-situ
+  implementation: see FEATURE:PERTURBATION_PROBE
+
+NOVELTY_5: LOSS_SLICE_THEATER
+  description: 1D cross-section between any two user-selected points
+  novelty: interactive mode connectivity inspection; shows barrier height between points
+  use_case: compare two local minima; see if flat or sharp; mode connectivity research
+  implementation: see FEATURE:LOSS_SLICE
+
+NOVELTY_6: PLATEAU_CLIFF_SURFACE
+  description: custom-designed surface with both vanishing and exploding gradient regions
+  novelty: not in standard benchmark collections; purpose-built to teach gradient clipping
+  formula: see SURFACE_CATALOG:plateau_cliff
+
+NOVELTY_7: RACE_SUMMARY_TABLE
+  description: post-race comparison table: steps, final loss, convergence status per optimizer
+  novelty: quantitative comparison alongside visual comparison in same view
+
+================================================================================
+SECTION 11: OPEN ITEMS
+================================================================================
+
+[OPEN] OI-001: user-defined function input
+  question: should V1 include a math expression parser (e.g. mathjs) for custom f(x,y)?
+  risk: increases bundle size ~80KB; expands test surface significantly
+  recommendation: defer to V2; add placeholder UI slot
+
+[OPEN] OI-002: momentum parameter for SGD
+  question: expose SGD momentum slider or keep SGD as pure gradient descent?
+  recommendation: expose momentum slider, default=0.0 (pure GD unless user enables)
+
+[OPEN] OI-003: mesh density performance threshold
+  question: at N=200 on 3D, render time may exceed 16ms on low-end hardware
+  decision_needed: add quality preset buttons (Low/Med/High) or just cap at N=120?
+  recommendation: add adaptive resolution based on frame time measurement
+
+[OPEN] OI-004: hessian X-ray computation cost at N=300 contour resolution
+  question: 300x300 = 90,000 hessian evaluations; each requires 4 FD calls = 360K fn evals
+  benchmark_needed: measure on target hardware; consider downsampling to 150x150 then bilinear upscale
+
+[OPEN] OI-005: slice plot axis labeling
+  question: x-axis label for loss slice - use t in [0,1] or parameterize by Euclidean distance?
+  recommendation: Euclidean distance (more physically meaningful)
+
+================================================================================
+SECTION 12: ACCEPTANCE CRITERIA
+================================================================================
+
+AC_RENDERING:
+  -- 3D surface renders all 7 benchmark functions without NaN/Inf artifacts
+  -- contour view renders at >= 30fps on mid-tier hardware (Chrome, M1 MacBook)
+  -- gradient field arrows point in descent direction (negative gradient)
+  -- Hessian overlay colors match eigenvalue classification spec exactly
+
+AC_MATH:
+  -- analytical gradients match FD gradients to relative error < 1e-3 for all surfaces at generic points
+  -- SGD path on bowl surface converges to within 1e-3 of (0,0) in <= 200 steps at lr=0.01
+  -- Adam path on rosenbrock converges to within 1e-2 of (1,1) in <= 500 steps at lr=0.01
+  -- Hessian classification at (0,0) on bowl is 'local_min'
+  -- Hessian classification at (0,0) on saddle is 'saddle'
+
+AC_INTERACTION:
+  -- clicking canvas sets start point; yellow marker appears within one frame
+  -- race animation plays at correct speed (steps/sec matches speed slider)
+  -- loss slice renders within 100ms of second point selection
+  -- export JSON contains valid schema; path arrays are non-empty after race
+
+AC_EDGE_CASES:
+  -- no crash if start point is at domain boundary
+  -- no crash if optimizer diverges (x,y clamped to 1.5*range)
+  -- no crash if user clicks race before setting start point (show toast: "Set a start point first")
+  -- hessian overlay toggled rapidly does not cause layout shift or memory leak
+
+================================================================================
+SECTION 13: DECISIONS LOG
+================================================================================
+
+DEC-001: Three.js for 3D, not Plotly
+  rationale: Plotly surface overhead too high for real-time path animation;
+             Three.js gives direct control over geometry and animation loop
+
+DEC-002: Canvas 2D for contour and gradient field (not Three.js)
+  rationale: pixel-level heatmap and contour iso-lines are faster on Canvas 2D;
+             no need for 3D transform overhead in 2D views
+
+DEC-003: no external math library
+  rationale: all required math (gradient, hessian, eigenvalues 2x2) is trivially
+             implementable in <200 lines TS; avoiding mathjs keeps bundle < 200KB
+
+DEC-004: finite-difference Hessian (not autodiff)
+  rationale: autodiff (e.g. TF.js) is overkill and adds 500KB+ bundle;
+             2nd-order FD is sufficient for visualization accuracy at h=1e-3
+
+DEC-005: plain TypeScript reactive store (not Zustand/MobX)
+  rationale: state is shallow; a simple event-emitter class with typed fields
+             avoids framework overhead and keeps agent-generated code auditable
+
+DEC-006: Vite bundler
+  rationale: fast HMR, native ESM, zero-config Three.js support, small output
+
+DEC-007: 4 optimizers selected (SGD, Adam, RMSprop, Adagrad)
+  rationale: covers the full pedagogical spectrum:
+             SGD = baseline; Adagrad = adaptive per-param; RMSprop = fixes Adagrad decay;
+             Adam = momentum + adaptive; adding more would clutter the visual
+
+================================================================================
+END OF DOCUMENT
+VERSION_HASH: lossscape-prd-v0.1.0
+TOTAL_SECTIONS: 13
+OPEN_ITEMS: 5
+================================================================================

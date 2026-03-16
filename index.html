@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1024, initial-scale=1.0" />
+  <meta name="description" content="LossScape — Interactive Loss Surface Explorer for ML optimization visualization" />
+  <title>LossScape — Interactive Loss Surface Explorer</title>
+  <link rel="stylesheet" href="/src/style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="app">
+    <!-- TOOLBAR -->
+    <header id="toolbar" class="toolbar">
+      <div class="toolbar-group" id="group-surface">
+        <label class="toolbar-label">Surface</label>
+        <select id="surface-select"></select>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="toolbar-group" id="group-view">
+        <label class="toolbar-label">View</label>
+        <div class="btn-group">
+          <button class="btn btn-view active" data-view="3d">3D</button>
+          <button class="btn btn-view" data-view="contour">Contour</button>
+          <button class="btn btn-view" data-view="gradient">Grad Field</button>
+        </div>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="toolbar-group" id="group-overlay">
+        <label class="toolbar-label">Overlays</label>
+        <div class="btn-group">
+          <button class="btn btn-toggle" id="btn-hessian">Curvature X-ray</button>
+          <button class="btn btn-toggle active" id="btn-paths">Optimizer Paths</button>
+        </div>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="toolbar-group" id="group-gradient-mode">
+        <label class="toolbar-label">Gradient</label>
+        <div class="btn-group">
+          <button class="btn btn-grad active" data-grad="analytical">Analytical</button>
+          <button class="btn btn-grad" data-grad="finite_diff">Finite Diff</button>
+        </div>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="toolbar-group" id="group-actions">
+        <button class="btn btn-action btn-primary" id="btn-race">Race ▶</button>
+        <button class="btn btn-action" id="btn-perturb">Perturb</button>
+        <button class="btn btn-action" id="btn-slice">Loss Slice</button>
+        <button class="btn btn-action" id="btn-reset">Reset</button>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="toolbar-group" id="group-export">
+        <button class="btn btn-action" id="btn-export-json">Export JSON</button>
+        <button class="btn btn-action" id="btn-screenshot">Screenshot</button>
+      </div>
+    </header>
+
+    <!-- MAIN AREA -->
+    <main id="main-area">
+      <div id="canvas-panel">
+        <canvas id="canvas-2d"></canvas>
+        <div id="canvas-3d-container"></div>
+        <div id="toast" class="toast hidden"></div>
+      </div>
+      <aside id="side-panel">
+        <section id="section-readout" class="panel-section">
+          <h3 class="panel-title">Point Inspector</h3>
+          <div class="readout-grid">
+            <span class="readout-label">x</span><span class="readout-value" id="ro-x">—</span>
+            <span class="readout-label">y</span><span class="readout-value" id="ro-y">—</span>
+            <span class="readout-label">f(x,y)</span><span class="readout-value" id="ro-f">—</span>
+            <span class="readout-label">‖∇f‖</span><span class="readout-value" id="ro-grad">—</span>
+            <span class="readout-label">Hessian</span><span class="readout-value" id="ro-hessian">—</span>
+          </div>
+        </section>
+        <section id="section-hessian-detail" class="panel-section hidden">
+          <h3 class="panel-title">Hessian Detail</h3>
+          <div id="hessian-matrix" class="mono-block"></div>
+          <div id="hessian-eigen" class="mono-block"></div>
+        </section>
+        <section id="section-race-summary" class="panel-section hidden">
+          <h3 class="panel-title">Race Summary</h3>
+          <table id="race-table" class="race-table">
+            <thead><tr><th>Opt</th><th>Steps</th><th>f</th><th>✓</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </section>
+        <section id="section-slice" class="panel-section hidden">
+          <h3 class="panel-title">Loss Slice</h3>
+          <canvas id="slice-canvas" width="240" height="140"></canvas>
+        </section>
+        <section id="section-optimizers" class="panel-section">
+          <h3 class="panel-title">Optimizers</h3>
+          <div id="optimizer-toggles"></div>
+        </section>
+        <section id="section-hessian-legend" class="panel-section hidden">
+          <h3 class="panel-title">Curvature Legend</h3>
+          <div class="legend-grid">
+            <span class="legend-swatch" style="background:#1D9E75"></span><span>Local Min</span>
+            <span class="legend-swatch" style="background:#E85D24"></span><span>Local Max</span>
+            <span class="legend-swatch" style="background:#D4537E"></span><span>Saddle</span>
+            <span class="legend-swatch" style="background:#888780"></span><span>Flat</span>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <!-- BOTTOM BAR -->
+    <footer id="bottom-bar" class="bottom-bar">
+      <div class="slider-group" id="slider-lr">
+        <label>LR (SGD)</label>
+        <input type="range" id="range-lr" min="-4" max="-0.3" step="0.01" value="-2" />
+        <span class="slider-val" id="val-lr">0.01</span>
+      </div>
+      <div class="slider-group" id="slider-momentum">
+        <label>Momentum</label>
+        <input type="range" id="range-momentum" min="0" max="0.99" step="0.01" value="0" />
+        <span class="slider-val" id="val-momentum">0.00</span>
+      </div>
+      <div class="slider-group">
+        <label>Max Steps</label>
+        <input type="range" id="range-steps" min="20" max="500" step="10" value="100" />
+        <span class="slider-val" id="val-steps">100</span>
+      </div>
+      <div class="slider-group">
+        <label>Anim Speed</label>
+        <input type="range" id="range-speed" min="1" max="10" step="1" value="5" />
+        <span class="slider-val" id="val-speed">5</span>
+      </div>
+      <div class="slider-group" id="slider-mesh" data-view-only="3d">
+        <label>Mesh N</label>
+        <input type="range" id="range-mesh" min="40" max="120" step="10" value="80" />
+        <span class="slider-val" id="val-mesh">80</span>
+      </div>
+      <div class="slider-group" id="slider-perturb-eps" style="display:none">
+        <label>Perturb ε</label>
+        <input type="range" id="range-perturb-eps" min="0.01" max="0.5" step="0.01" value="0.1" />
+        <span class="slider-val" id="val-perturb-eps">0.10</span>
+      </div>
+      <div class="status-text" id="status-text">Ready</div>
+    </footer>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
