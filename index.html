@@ -16,6 +16,17 @@
         <label class="toolbar-label">Surface</label>
         <select id="surface-select"></select>
       </div>
+      <div class="toolbar-group" id="group-custom" style="display:none">
+        <label class="toolbar-label">f(x,y)</label>
+        <input id="custom-eq" type="text" value="0.3*(x^2 + y^2) + 0.2*sin(2*x)*cos(2*y)" placeholder="e.g. (1-x)^2 + 50*(y-x^2)^2" />
+        <label class="toolbar-label">x</label>
+        <input id="custom-x-min" type="number" step="0.1" value="-3" />
+        <input id="custom-x-max" type="number" step="0.1" value="3" />
+        <label class="toolbar-label">y</label>
+        <input id="custom-y-min" type="number" step="0.1" value="-3" />
+        <input id="custom-y-max" type="number" step="0.1" value="3" />
+        <button class="btn" id="btn-apply-custom">Apply</button>
+      </div>
       <div class="toolbar-sep"></div>
       <div class="toolbar-group" id="group-view">
         <label class="toolbar-label">View</label>
@@ -31,6 +42,13 @@
         <div class="btn-group">
           <button class="btn btn-toggle" id="btn-hessian">Curvature X-ray</button>
           <button class="btn btn-toggle active" id="btn-paths">Optimizer Paths</button>
+        </div>
+      </div>
+      <div class="toolbar-group" id="group-hessian-quality" style="display:none">
+        <label class="toolbar-label">X-ray Mode</label>
+        <div class="btn-group">
+          <button class="btn btn-hessq active" data-hq="fast">Fast 150</button>
+          <button class="btn btn-hessq" data-hq="full">Full 300</button>
         </div>
       </div>
       <div class="toolbar-sep"></div>

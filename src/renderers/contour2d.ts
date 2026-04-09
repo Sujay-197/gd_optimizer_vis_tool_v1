@@ -55,6 +55,7 @@ export class Contour2DRenderer {
     paths: Map<string, OptimizerState>,
     startPoint: [number, number] | null,
     showHessian: boolean,
+    hessianQuality: 'fast' | 'full',
     showPaths: boolean,
     activeOptimizers: Set<string>,
     stepLimit: number,
@@ -80,7 +81,7 @@ export class Contour2DRenderer {
     // Hessian overlay
     if (showHessian) {
       if (!this.hessianCache) {
-        this.buildHessianCache(surface, W, H);
+        this.buildHessianCache(surface, W, H, hessianQuality);
       }
       ctx.globalAlpha = 0.45;
       ctx.putImageData(this.hessianCache!, 0, 0);
@@ -189,8 +190,8 @@ export class Contour2DRenderer {
     this.cachedH = H;
   }
 
-  private buildHessianCache(surface: SurfaceDef, W: number, H: number) {
-    const RES = 150; // fast mode
+  private buildHessianCache(surface: SurfaceDef, W: number, H: number, quality: 'fast' | 'full') {
+    const RES = quality === 'full' ? 300 : 150;
     const [xMin, xMax] = surface.rangeX;
     const [yMin, yMax] = surface.rangeY;
     const img = this.ctx.createImageData(W, H);

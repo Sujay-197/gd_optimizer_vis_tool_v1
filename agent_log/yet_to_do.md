@@ -57,7 +57,8 @@
 - [x] Domain clamping in optimizer race
 
 ## Milestone 8: Verification & Polish (Remaining)
-- [ ] Add Full (300x300) Hessian X-ray mode toggle (currently only Fast 150x150)
+- [x] Add Full (300x300) Hessian X-ray mode toggle (currently only Fast 150x150)
+- [x] Add custom equation surface input (equation + domain ranges) and integrate with 3D + GD pipeline
 - [ ] FD error heatmap overlay (show |grad_analytical - grad_fd|)
 - [ ] Acceptance criteria AC_RENDERING — visual check all 7 surfaces in all 3 views
 - [ ] Acceptance criteria AC_MATH — convergence tests (bowl SGD, rosenbrock Adam)

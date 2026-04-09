@@ -11,10 +11,13 @@ export interface Overlays {
   paths: boolean;
 }
 
+export type HessianQuality = 'fast' | 'full';
+
 export class AppState {
   surface: string = 'bowl';
   viewMode: ViewMode = '3d';
   overlays: Overlays = { hessian: false, paths: true };
+  hessianQuality: HessianQuality = 'fast';
   gradientMode: GradientMode = 'analytical';
   startPoint: [number, number] | null = null;
   slicePoints: [[number, number], [number, number]] | null = null;
@@ -50,6 +53,10 @@ export class AppState {
   toggleOverlay(key: keyof Overlays) {
     this.overlays[key] = !this.overlays[key];
     bus.emit(Events.OVERLAY_CHANGE, this.overlays);
+  }
+
+  setHessianQuality(quality: HessianQuality) {
+    this.hessianQuality = quality;
   }
 
   setGradientMode(mode: GradientMode) {

@@ -8,6 +8,7 @@ import { ackley } from './ackley';
 import { himmelblau } from './himmelblau';
 import { beale } from './beale';
 import { plateauCliff } from './plateau_cliff';
+import { customSurface } from './custom';
 
 export const SurfaceRegistry: Map<string, SurfaceDef> = new Map([
   ['bowl', bowl],
@@ -17,6 +18,7 @@ export const SurfaceRegistry: Map<string, SurfaceDef> = new Map([
   ['himmelblau', himmelblau],
   ['beale', beale],
   ['plateau_cliff', plateauCliff],
+  ['custom_equation', customSurface],
 ]);
 
 export function getSurface(id: string): SurfaceDef {

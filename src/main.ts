@@ -5,6 +5,7 @@ import './style.css';
 import { state } from './store/appState';
 import { bus, Events } from './store/events';
 import { SurfaceRegistry, getSurface } from './surfaces/index';
+import { getDefaultCustomSurfaceConfig, updateCustomSurface } from './surfaces/custom';
 import { OptimizerRegistry } from './optimizers/index';
 import { Surface3DRenderer } from './renderers/surface3d';
 import { Contour2DRenderer } from './renderers/contour2d';
@@ -26,6 +27,13 @@ const surfaceSelect = $<HTMLSelectElement>('surface-select');
 const toastEl = $<HTMLDivElement>('toast');
 const statusText = $<HTMLSpanElement>('status-text');
 const sliceCanvas = $<HTMLCanvasElement>('slice-canvas');
+const customGroup = $<HTMLDivElement>('group-custom');
+const customEqInput = $<HTMLInputElement>('custom-eq');
+const customXMinInput = $<HTMLInputElement>('custom-x-min');
+const customXMaxInput = $<HTMLInputElement>('custom-x-max');
+const customYMinInput = $<HTMLInputElement>('custom-y-min');
+const customYMaxInput = $<HTMLInputElement>('custom-y-max');
+const hessianQualityGroup = $<HTMLDivElement>('group-hessian-quality');
 
 // ─── RENDERERS ───
 const renderer3d = new Surface3DRenderer(container3d);
@@ -90,7 +98,7 @@ function renderAll() {
   } else if (state.viewMode === 'contour') {
     contourRenderer.render(
       surface, state.paths, state.startPoint,
-      state.overlays.hessian, state.overlays.paths,
+      state.overlays.hessian, state.hessianQuality, state.overlays.paths,
       state.activeOptimizers,
       state.isRacing ? state.animStep : 99999,
       state.perturbPaths,
@@ -159,11 +167,71 @@ function getOptColor(name: string): string {
   return map[name] || '#fff';
 }
 
+function toggleCustomControlsVisibility() {
+  customGroup.style.display = state.surface === 'custom_equation' ? 'flex' : 'none';
+}
+
+function updateHessianQualityVisibility() {
+  hessianQualityGroup.style.display = state.overlays.hessian ? 'flex' : 'none';
+}
+
+function setGradientModeUI(mode: 'analytical' | 'finite_diff') {
+  document.querySelectorAll('.btn-grad').forEach((b) => {
+    const isActive = (b as HTMLElement).dataset.grad === mode;
+    b.classList.toggle('active', isActive);
+  });
+}
+
+function applyCustomEquation() {
+  const equation = customEqInput.value.trim();
+  const xMin = Number(customXMinInput.value);
+  const xMax = Number(customXMaxInput.value);
+  const yMin = Number(customYMinInput.value);
+  const yMax = Number(customYMaxInput.value);
+
+  if (!Number.isFinite(xMin) || !Number.isFinite(xMax) || !Number.isFinite(yMin) || !Number.isFinite(yMax)) {
+    showToast('Custom range values must be valid numbers');
+    return;
+  }
+  if (xMin >= xMax || yMin >= yMax) {
+    showToast('Use min < max for x and y ranges');
+    return;
+  }
+  if (xMax - xMin < 0.05 || yMax - yMin < 0.05) {
+    showToast('Custom range is too small');
+    return;
+  }
+
+  try {
+    updateCustomSurface({
+      equation,
+      rangeX: [xMin, xMax],
+      rangeY: [yMin, yMax],
+    });
+    contourRenderer.invalidateCache();
+    if (state.surface === 'custom_equation') {
+      rebuildSurface();
+      renderAll();
+    }
+    showToast('Custom equation applied');
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Invalid custom equation';
+    showToast(msg);
+  }
+}
+
 // ─── EVENT HANDLERS ───
 
 // Surface select
 surfaceSelect.addEventListener('change', () => {
   state.setSurface(surfaceSelect.value);
+  toggleCustomControlsVisibility();
+
+  if (state.surface === 'custom_equation') {
+    state.setGradientMode('finite_diff');
+    setGradientModeUI('finite_diff');
+  }
+
   rebuildSurface();
   renderAll();
 });
@@ -185,6 +253,7 @@ $('btn-hessian').addEventListener('click', () => {
   state.toggleOverlay('hessian');
   $('btn-hessian').classList.toggle('active', state.overlays.hessian);
   $('section-hessian-legend').classList.toggle('hidden', !state.overlays.hessian);
+  updateHessianQualityVisibility();
   renderAll();
 });
 
@@ -202,6 +271,21 @@ document.querySelectorAll('.btn-grad').forEach(btn => {
     state.setGradientMode((btn as HTMLElement).dataset.grad as any);
     renderAll();
   });
+});
+
+document.querySelectorAll('.btn-hessq').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.btn-hessq').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.setHessianQuality((btn as HTMLElement).dataset.hq as 'fast' | 'full');
+    contourRenderer.invalidateCache();
+    renderAll();
+  });
+});
+
+$('btn-apply-custom').addEventListener('click', applyCustomEquation);
+customEqInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') applyCustomEquation();
 });
 
 // Race button
@@ -411,7 +495,16 @@ window.addEventListener('resize', () => {
 
 // ─── INIT ───
 function init() {
+  const customDefaults = getDefaultCustomSurfaceConfig();
+  customEqInput.value = customDefaults.equation;
+  customXMinInput.value = String(customDefaults.rangeX[0]);
+  customXMaxInput.value = String(customDefaults.rangeX[1]);
+  customYMinInput.value = String(customDefaults.rangeY[0]);
+  customYMaxInput.value = String(customDefaults.rangeY[1]);
+
   updateViewVisibility();
+  toggleCustomControlsVisibility();
+  updateHessianQualityVisibility();
   resizeRenderers();
   rebuildSurface();
   startAnimLoop();
