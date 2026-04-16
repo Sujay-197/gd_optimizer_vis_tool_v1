@@ -6,53 +6,69 @@
   <meta name="description" content="LossScape — Interactive Loss Surface Explorer for ML optimization visualization" />
   <title>LossScape — Interactive Loss Surface Explorer</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <script type="module" crossorigin src="./assets/index-DbikVako.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-IWwO9Fl8.css">
+  <script type="module" crossorigin src="./assets/index-JB2lvt9K.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BVyX5msw.css">
 </head>
 <body>
   <div id="app">
     <!-- TOOLBAR -->
     <header id="toolbar" class="toolbar">
-      <div class="toolbar-group" id="group-surface">
-        <label class="toolbar-label">Surface</label>
-        <select id="surface-select"></select>
-      </div>
-      <div class="toolbar-sep"></div>
-      <div class="toolbar-group" id="group-view">
-        <label class="toolbar-label">View</label>
-        <div class="btn-group">
-          <button class="btn btn-view active" data-view="3d">3D</button>
-          <button class="btn btn-view" data-view="contour">Contour</button>
-          <button class="btn btn-view" data-view="gradient">Grad Field</button>
-        </div>
-      </div>
-      <div class="toolbar-sep"></div>
-      <div class="toolbar-group" id="group-overlay">
-        <label class="toolbar-label">Overlays</label>
-        <div class="btn-group">
-          <button class="btn btn-toggle" id="btn-hessian">Curvature X-ray</button>
-          <button class="btn btn-toggle active" id="btn-paths">Optimizer Paths</button>
-        </div>
-      </div>
-      <div class="toolbar-sep"></div>
-      <div class="toolbar-group" id="group-gradient-mode">
-        <label class="toolbar-label">Gradient</label>
-        <div class="btn-group">
-          <button class="btn btn-grad active" data-grad="analytical">Analytical</button>
-          <button class="btn btn-grad" data-grad="finite_diff">Finite Diff</button>
-        </div>
-      </div>
-      <div class="toolbar-sep"></div>
-      <div class="toolbar-group" id="group-actions">
-        <button class="btn btn-action btn-primary" id="btn-race">Race ▶</button>
-        <button class="btn btn-action" id="btn-perturb">Perturb</button>
-        <button class="btn btn-action" id="btn-slice">Loss Slice</button>
-        <button class="btn btn-action" id="btn-reset">Reset</button>
-      </div>
-      <div class="toolbar-sep"></div>
-      <div class="toolbar-group" id="group-export">
-        <button class="btn btn-action" id="btn-export-json">Export JSON</button>
-        <button class="btn btn-action" id="btn-screenshot">Screenshot</button>
+      <div class="toolbar-row toolbar-row-primary">
+        <fieldset class="toolbar-fieldset" id="fs-surface">
+          <legend>Surface</legend>
+          <div class="toolbar-group" id="group-surface">
+            <select id="surface-select"></select>
+          </div>
+          <div class="toolbar-group" id="group-custom" style="display:none">
+            <label class="toolbar-label">f(x,y)</label>
+            <input id="custom-eq" type="text" value="0.3*(x^2 + y^2) + 0.2*sin(2*x)*cos(2*y)" placeholder="e.g. (1-x)^2 + 50*(y-x^2)^2" />
+            <label class="toolbar-label">x</label>
+            <input id="custom-x-min" type="number" step="0.1" value="-3" />
+            <input id="custom-x-max" type="number" step="0.1" value="3" />
+            <label class="toolbar-label">y</label>
+            <input id="custom-y-min" type="number" step="0.1" value="-3" />
+            <input id="custom-y-max" type="number" step="0.1" value="3" />
+            <button class="btn" id="btn-apply-custom">Apply</button>
+          </div>
+        </fieldset>
+
+        <fieldset class="toolbar-fieldset" id="fs-view">
+          <legend>View</legend>
+          <div class="toolbar-group" id="group-view">
+            <div class="btn-group">
+              <button class="btn btn-view active" data-view="3d">3D</button>
+              <button class="btn btn-view" data-view="contour">Contour</button>
+              <button class="btn btn-view" data-view="gradient">Grad Field</button>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="toolbar-fieldset" id="fs-gradient">
+          <legend>Gradient</legend>
+          <div class="toolbar-group" id="group-gradient-mode">
+            <div class="btn-group">
+              <button class="btn btn-grad active" data-grad="analytical">Analytical</button>
+              <button class="btn btn-grad" data-grad="finite_diff">Finite Diff</button>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="toolbar-fieldset" id="fs-overlays">
+          <legend>Overlays</legend>
+          <div class="toolbar-group" id="group-overlay">
+            <div class="btn-group">
+              <button class="btn btn-toggle" id="btn-hessian">Curvature X-ray</button>
+              <button class="btn btn-toggle active" id="btn-paths">Optimizer Paths</button>
+              <button class="btn btn-toggle" id="btn-fd-error">FD Error</button>
+            </div>
+          </div>
+          <div class="toolbar-group" id="group-hessian-quality" style="display:none">
+            <div class="btn-group">
+              <button class="btn btn-hessq active" data-hq="fast">Fast 150</button>
+              <button class="btn btn-hessq" data-hq="full">Full 300</button>
+            </div>
+          </div>
+        </fieldset>
       </div>
     </header>
 
@@ -137,6 +153,12 @@
         <label>Perturb ε</label>
         <input type="range" id="range-perturb-eps" min="0.01" max="0.5" step="0.01" value="0.1" />
         <span class="slider-val" id="val-perturb-eps">0.10</span>
+      </div>
+      <div class="bottom-actions" id="group-actions">
+        <button class="btn btn-action btn-primary" id="btn-race">Race ▶</button>
+        <button class="btn btn-action" id="btn-perturb">Perturb</button>
+        <button class="btn btn-action" id="btn-slice">Loss Slice</button>
+        <button class="btn btn-action" id="btn-reset">Reset</button>
       </div>
       <div class="status-text" id="status-text">Ready</div>
     </footer>
