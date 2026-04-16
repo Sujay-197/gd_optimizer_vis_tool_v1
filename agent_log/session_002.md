@@ -15,6 +15,10 @@
 - [x] Build/type verification completed (no reported errors)
 
 ## Remaining From Milestone 8
-- FD error heatmap overlay
 - Acceptance checks: rendering/math/interaction/edge cases
 - Optional UI component extraction refactor
+
+## Update — 2026-04-16
+- [x] Implemented FD error heatmap overlay toggle in contour view
+- [x] Added relative error threshold contour at 0.01
+- [x] Build validated after changes

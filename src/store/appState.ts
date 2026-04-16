@@ -9,6 +9,7 @@ export type GradientMode = 'analytical' | 'finite_diff';
 export interface Overlays {
   hessian: boolean;
   paths: boolean;
+  fdError: boolean;
 }
 
 export type HessianQuality = 'fast' | 'full';
@@ -16,7 +17,7 @@ export type HessianQuality = 'fast' | 'full';
 export class AppState {
   surface: string = 'bowl';
   viewMode: ViewMode = '3d';
-  overlays: Overlays = { hessian: false, paths: true };
+  overlays: Overlays = { hessian: false, paths: true, fdError: false };
   hessianQuality: HessianQuality = 'fast';
   gradientMode: GradientMode = 'analytical';
   startPoint: [number, number] | null = null;

@@ -3,6 +3,7 @@
 import type { SurfaceDef } from '../surfaces/types';
 import type { OptimizerState } from '../optimizers/types';
 import { numericalHessian, hessianColor } from '../math/hessian';
+import { analyticalGrad, finiteDiffGrad } from '../math/gradient';
 
 // Viridis-inspired ramp (same as 3D)
 const VIRIDIS_RGB: [number, number, number][] = [
@@ -32,6 +33,9 @@ export class Contour2DRenderer {
   private cachedSurfaceId: string = '';
   private cachedW: number = 0;
   private cachedH: number = 0;
+  private fdErrorCache: ImageData | null = null;
+  private fdErrorGrid: number[][] = [];
+  private fdErrorRes: number = 0;
   private valuesGrid: number[][] = [];
   private vmin = 0;
   private vmax = 1;
@@ -48,6 +52,7 @@ export class Contour2DRenderer {
     this.canvas.height = h;
     this.heatmapCache = null;
     this.hessianCache = null;
+    this.fdErrorCache = null;
   }
 
   render(
@@ -57,6 +62,7 @@ export class Contour2DRenderer {
     showHessian: boolean,
     hessianQuality: 'fast' | 'full',
     showPaths: boolean,
+    showFdError: boolean,
     activeOptimizers: Set<string>,
     stepLimit: number,
     perturbPaths: Array<Array<[number, number]>>,
@@ -86,6 +92,17 @@ export class Contour2DRenderer {
       ctx.globalAlpha = 0.45;
       ctx.putImageData(this.hessianCache!, 0, 0);
       ctx.globalAlpha = 1.0;
+    }
+
+    // FD error overlay: |grad_analytical - grad_fd| / (|grad_analytical| + 1e-8)
+    if (showFdError) {
+      if (!this.fdErrorCache) {
+        this.buildFDErrorCache(surface, W, H);
+      }
+      ctx.globalAlpha = 0.55;
+      ctx.putImageData(this.fdErrorCache!, 0, 0);
+      ctx.globalAlpha = 1.0;
+      this.drawFDErrorThreshold(ctx, surface, W, H, 0.01);
     }
 
     // Perturbation paths
@@ -232,6 +249,87 @@ export class Contour2DRenderer {
     this.hessianCache = img;
   }
 
+  private buildFDErrorCache(surface: SurfaceDef, W: number, H: number) {
+    const RES = 180;
+    const [xMin, xMax] = surface.rangeX;
+    const [yMin, yMax] = surface.rangeY;
+    const img = this.ctx.createImageData(W, H);
+
+    this.fdErrorGrid = [];
+    this.fdErrorRes = RES;
+
+    for (let j = 0; j < RES; j++) {
+      this.fdErrorGrid[j] = [];
+      for (let i = 0; i < RES; i++) {
+        const x = xMin + (xMax - xMin) * i / (RES - 1);
+        const y = yMin + (yMax - yMin) * j / (RES - 1);
+        const [gax, gay] = analyticalGrad(surface, x, y);
+        const [gfx, gfy] = finiteDiffGrad(surface.fn, x, y);
+
+        const absErr = Math.hypot(gax - gfx, gay - gfy);
+        const denom = Math.hypot(gax, gay) + 1e-8;
+        const relErr = absErr / denom;
+        this.fdErrorGrid[j][i] = relErr;
+      }
+    }
+
+    for (let py = 0; py < H; py++) {
+      for (let px = 0; px < W; px++) {
+        const gi = Math.floor((px / W) * (RES - 1));
+        const gj = Math.floor((py / H) * (RES - 1));
+        const e = this.fdErrorGrid[gj]?.[gi] ?? 0;
+        const t = Math.max(0, Math.min(1, e / 0.05));
+
+        // Gray -> Red ramp
+        const r = Math.round(110 + 140 * t);
+        const g = Math.round(110 - 85 * t);
+        const b = Math.round(110 - 85 * t);
+        const idx = (py * W + px) * 4;
+        img.data[idx] = r;
+        img.data[idx + 1] = g;
+        img.data[idx + 2] = b;
+        img.data[idx + 3] = 255;
+      }
+    }
+
+    this.fdErrorCache = img;
+  }
+
+  private drawFDErrorThreshold(ctx: CanvasRenderingContext2D, surface: SurfaceDef, W: number, H: number, threshold: number) {
+    if (this.fdErrorGrid.length === 0 || this.fdErrorRes < 2) return;
+
+    const RES = this.fdErrorRes;
+    const [xMin, xMax] = surface.rangeX;
+    const [yMin, yMax] = surface.rangeY;
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 1.2;
+
+    for (let j = 0; j < RES - 1; j++) {
+      for (let i = 0; i < RES - 1; i++) {
+        const x0 = xMin + (xMax - xMin) * i / (RES - 1);
+        const x1 = xMin + (xMax - xMin) * (i + 1) / (RES - 1);
+        const y0 = yMin + (yMax - yMin) * j / (RES - 1);
+        const y1 = yMin + (yMax - yMin) * (j + 1) / (RES - 1);
+
+        const v00 = this.fdErrorGrid[j][i];
+        const v10 = this.fdErrorGrid[j][i + 1];
+        const v01 = this.fdErrorGrid[j + 1][i];
+        const v11 = this.fdErrorGrid[j + 1][i + 1];
+
+        const segments = marchingSquareCell(v00, v10, v01, v11, threshold, x0, x1, y0, y1);
+        for (const seg of segments) {
+          const [sx1, sy1] = this.toScreen(seg[0], seg[1], surface, W, H);
+          const [sx2, sy2] = this.toScreen(seg[2], seg[3], surface, W, H);
+          ctx.beginPath();
+          ctx.moveTo(sx1, sy1);
+          ctx.lineTo(sx2, sy2);
+          ctx.stroke();
+        }
+      }
+    }
+  }
+
   private drawContourLines(ctx: CanvasRenderingContext2D, surface: SurfaceDef, W: number, H: number) {
     const levels = 15;
     const range = this.vmax - this.vmin || 1;
@@ -293,6 +391,9 @@ export class Contour2DRenderer {
   invalidateCache() {
     this.heatmapCache = null;
     this.hessianCache = null;
+    this.fdErrorCache = null;
+    this.fdErrorGrid = [];
+    this.fdErrorRes = 0;
   }
 }
 

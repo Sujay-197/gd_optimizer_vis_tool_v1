@@ -16,8 +16,6 @@ import { computePerturbation } from './simulation/perturbation';
 import { numericalHessian } from './math/hessian';
 import { getGrad } from './math/gradient';
 import { norm2 } from './math/linalg';
-import { exportPathsJSON } from './export/json';
-import { exportScreenshot } from './export/screenshot';
 
 // ─── DOM REFS ───
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -98,7 +96,7 @@ function renderAll() {
   } else if (state.viewMode === 'contour') {
     contourRenderer.render(
       surface, state.paths, state.startPoint,
-      state.overlays.hessian, state.hessianQuality, state.overlays.paths,
+      state.overlays.hessian, state.hessianQuality, state.overlays.paths, state.overlays.fdError,
       state.activeOptimizers,
       state.isRacing ? state.animStep : 99999,
       state.perturbPaths,
@@ -263,6 +261,12 @@ $('btn-paths').addEventListener('click', () => {
   renderAll();
 });
 
+$('btn-fd-error').addEventListener('click', () => {
+  state.toggleOverlay('fdError');
+  $('btn-fd-error').classList.toggle('active', state.overlays.fdError);
+  renderAll();
+});
+
 // Gradient mode
 document.querySelectorAll('.btn-grad').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -345,25 +349,6 @@ $('btn-reset').addEventListener('click', () => {
   statusText.style.color = '#1D9E75';
   contourRenderer.invalidateCache();
   renderAll();
-});
-
-// Export
-$('btn-export-json').addEventListener('click', () => {
-  if (state.paths.size === 0) {
-    showToast('Run a race first to export paths');
-    return;
-  }
-  exportPathsJSON(state.paths);
-  showToast('JSON exported!');
-});
-
-$('btn-screenshot').addEventListener('click', () => {
-  if (state.viewMode === '3d') {
-    exportScreenshot(renderer3d.getScreenshot());
-  } else {
-    exportScreenshot(canvas2d);
-  }
-  showToast('Screenshot saved!');
 });
 
 // ─── SLIDERS ───
